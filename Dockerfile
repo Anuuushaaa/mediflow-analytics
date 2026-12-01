@@ -1,23 +1,19 @@
+# MediFlow Analytics - Python ETL container
 
-# MediFlow Analytics — Python ETL container
+FROM python:3.13-slim
 
-FROM python:3.11-slim
-
-# Prevent Python from generating .pyc files
 ENV PYTHONDONTWRITEBYTECODE=1
-
-# Display Python logs immediately
 ENV PYTHONUNBUFFERED=1
 
-# Set the working directory inside the container
 WORKDIR /app
 
-# Install Python dependencies
+# Install runtime dependencies only
 COPY requirements.txt .
 
-RUN pip install --no-cache-dir -r requirements.txt
+RUN python -m pip install --no-cache-dir -r requirements.txt \
+    && python -m pip check
 
-# Copy project files into the container
+# Copy project files
 COPY . .
 
 # Run the ETL pipeline

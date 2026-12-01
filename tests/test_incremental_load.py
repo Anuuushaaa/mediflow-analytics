@@ -13,7 +13,15 @@ from sqlalchemy import MetaData, text
 from etl.load import get_engine
 from etl.incremental_load import upsert_table
 from etl.incremental_load import incremental_load_all, IncrementalLoadError
+import os
 
+pytestmark = pytest.mark.skipif(
+    os.getenv("RUN_DB_INTEGRATION_TESTS") != "1",
+    reason=(
+        "Requires explicit opt-in and "
+        "a dedicated PostgreSQL test database"
+    ),
+)
 
 @pytest.fixture
 def test_connection():
