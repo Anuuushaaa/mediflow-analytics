@@ -64,7 +64,7 @@ Incremental loading is designed to be **idempotent**: processing the same unchan
 ### Docker and orchestration
 
 - **Docker Compose** provisions a PostgreSQL 18 service and a containerized Python ETL service.
-- **Apache Airflow 2.10.5** runs a three-task DAG: check database connectivity, execute the ETL pipeline, and verify loaded record counts.
+- **Apache Airflow 2.10.5** runs a three-task DAG: check database connectivity, execute the ETL pipeline, and verify loaded primary keys and row counts dynamically.
 - The Airflow DAG is scheduled daily at **02:00 Asia/Kolkata**. Its default load mode is **full refresh**, unless the environment is configured otherwise.
 - A separate PostgreSQL 16 service stores Airflow metadata; hospital analytics data remains in the PostgreSQL 18 database.
 - Windows Task Scheduler was also used for local unattended runs during the original project development.
@@ -77,11 +77,26 @@ Run the local test suite with:
 python -m pytest tests/ -v
 ```
 
-**Latest local result:** 36 passed, 2 skipped (38 collected). The two skipped tests are database integration tests requiring explicit opt-in and a dedicated PostgreSQL test database; their skip status is not a test failure.
+**Latest local results (1 December 2026):** 30 passed, 9 skipped by default; all 39 passed with database integration enabled against an isolated PostgreSQL 18 instance. The end-to-end test generates temporary source files and executes one full refresh and three incremental runs, checking quarantine, key completeness, updates, inserts, preservation and repeatability.
 
-Tests cover structural validation, transformation rules, referential integrity, quarantine handling, transaction rollback, and incremental upsert behavior. GitHub Actions runs automated tests against a disposable PostgreSQL test environment.
+Tests cover structural validation, transformation rules, referential integrity, quarantine handling, transaction rollback, and incremental upsert behavior. GitHub Actions is configured to run component and end-to-end tests against a disposable PostgreSQL test environment and separately build and check the ETL image. The updated workflow still requires remote verification.
 
 See [`.github/workflows/ci.yml`](.github/workflows/ci.yml) for the CI configuration.
+
+## Verified execution results
+
+Manual Airflow DAG tests on 1 December 2026, using isolated Docker databases and unchanged synthetic input:
+
+| Metric | Full refresh | Incremental |
+|---|---:|---:|
+| Source records | 50,225 | 50,225 |
+| Clean records verified | 48,970 | 48,970 |
+| Rejected records | 1,255 | 1,255 |
+| Rows inserted or updated | 48,970 | 0 |
+| ETL execution time | 7.59 s | 6.48 s |
+| Successful tasks | 3/3 | 3/3 |
+
+These are individual local measurements, not a performance benchmark. The verifier reads primary keys from the processed CSVs and compares them with PostgreSQL: full refresh requires exact equality, while incremental mode permits historical records absent from the current input.
 
 ## Three real bugs found and fixed
 
@@ -99,7 +114,7 @@ These were discovered during development through database constraints, load fail
 |---|---|
 | Programming and transformation | Python, pandas, NumPy |
 | Database and connectivity | PostgreSQL 18, SQLAlchemy, psycopg2 |
-| Configuration and logging | PyYAML, python-dotenv, Loguru / Python logging |
+| Configuration and logging | PyYAML, python-dotenv, Python standard-library logging |
 | Containerization | Docker, Docker Compose |
 | Orchestration | Apache Airflow 2.10.5 |
 | Quality and CI | pytest, GitHub Actions |
@@ -136,7 +151,8 @@ MediFlow-Analytics/
 ├── Dockerfile
 ├── compose.yaml
 ├── compose.airflow.yaml
-├── requirements.txt
+├── requirements.txt              # Runtime dependencies
+├── requirements-dev.txt          # Tests and notebooks
 ├── run_pipeline.py
 └── README.md
 ```
@@ -147,7 +163,7 @@ Generated CSVs, credentials, and runtime artifacts are not intended to be commit
 
 ### Prerequisites
 
-- Python 3.11+ and PostgreSQL 18 for local execution; **or** Docker with Docker Compose for containerized execution.
+- Python 3.13 and PostgreSQL 18 for local execution; **or** Docker with Docker Compose for containerized execution.
 - Power BI Desktop (Windows) to open the interactive report.
 
 ### 1. Clone and configure
@@ -159,13 +175,13 @@ git clone https://github.com/Anuuushaaa/mediflow-analytics.git
 cd mediflow-analytics
 python -m venv venv
 .\venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt
 Copy-Item .env.example .env
 ```
 
 Edit `.env` to supply your own `DB_USER` and `DB_PASSWORD`. **Never commit `.env` or real credentials.**
 
-Generate the synthetic source files before running either deployment mode:
+Generate the synthetic source files before running either deployment mode. This overwrites existing raw CSVs; run only when you intend to regenerate them:
 
 ```powershell
 python scripts/generate_data.py
@@ -179,6 +195,8 @@ Create a local database named `mediflow_analytics` and apply the schema using an
 psql -U postgres -c "CREATE DATABASE mediflow_analytics;"
 psql -U postgres -d mediflow_analytics -f database/schema.sql
 ```
+
+**Warning:** `database/schema.sql` drops and recreates tables. Full refresh truncates and reloads all eight tables. Use only a dedicated disposable or backed-up database.
 
 Check `config/config.yaml` for the local database host, port, and name. Then run:
 
@@ -205,7 +223,7 @@ docker compose build etl
 docker compose run --rm etl
 ```
 
-The Docker configuration targets the `mediflow_docker` database, separate from the local `mediflow_analytics` database. Raw CSVs are copied into the ETL image at build time, so **rebuild the ETL image if you regenerate the source CSVs**.
+The Docker configuration targets the `mediflow_docker` database, separate from the local `mediflow_analytics` database. Raw CSVs are mounted read-only from the host; regenerating them does not require an image rebuild. Rebuild when code or dependencies change.
 
 To run the containerized pipeline in incremental mode:
 
@@ -218,10 +236,11 @@ docker compose run --rm -e MEDIFLOW_LOAD_MODE=incremental etl
 The Airflow deployment uses both Compose files and the generated source data in the repository directory:
 
 ```powershell
+$env:MEDIFLOW_LOAD_MODE = "incremental"
 docker compose -f compose.yaml -f compose.airflow.yaml up -d postgres airflow-db airflow
 ```
 
-Open **http://localhost:8080** and sign in using the credentials generated by the Airflow standalone service (consult its container logs). Find the `mediflow_etl` DAG to inspect or trigger runs. The DAG checks its database connection before ETL execution and validates record counts afterward.
+Open **http://localhost:8080** and sign in using the credentials generated by the Airflow standalone service (consult its container logs). Find the `mediflow_etl` DAG to inspect or trigger runs. The DAG checks its database connection before ETL execution and validates primary-key completeness and row counts afterward. The command above selects incremental mode to preserve historical rows.
 
 ```powershell
 docker compose -f compose.yaml -f compose.airflow.yaml logs airflow
@@ -235,7 +254,15 @@ docker compose -f compose.yaml -f compose.airflow.yaml logs airflow
 python -m pytest tests/ -v
 ```
 
-The local command skips the two opt-in database integration tests unless their dedicated test-database requirements are explicitly satisfied. Consult the test and CI configuration before enabling database integration tests; do not point destructive tests at a production or portfolio database.
+The default suite skips nine database-dependent tests. To run all 39, create a dedicated disposable PostgreSQL database named `mediflow_analytics_test`, initialize it with `database/schema.sql`, and confirm `config/test_config.yaml` points to that database (default localhost:5432). Set `DB_USER` and `DB_PASSWORD` to the test database credentials in the current shell, then run:
+
+```powershell
+$env:RUN_DB_INTEGRATION_TESTS = "1"
+python -m pytest tests/ -v
+Remove-Item Env:RUN_DB_INTEGRATION_TESTS
+```
+
+Never point destructive integration tests at a production or portfolio database. Restore your normal credential environment afterward.
 
 ## Business questions explored
 
@@ -275,8 +302,8 @@ The interactive report is available at [`powerbi/mediflow-analytics.pbix`](power
 
 - This is a **portfolio project using synthetic data**, not a production hospital system.
 - Incremental mode uses batch upserts, not streaming or CDC.
-- The DAG's verification step checks expected table counts; it is not a replacement for comprehensive data observability.
-- Local tests and GitHub Actions provide automated checks, but a clean-clone, end-to-end deployment on another machine has not been independently verified.
+- The DAG verifies primary keys and counts, not every column value. Processed and quarantine files are not transactional with the database; avoid concurrent runs sharing these paths.
+- Both Airflow modes passed manual DAG tests. Automatic scheduler execution, the updated remote CI workflow and a clean-clone deployment on another machine have not yet been independently verified. Airflow uses its bundled Python 3.11, pandas 2.1.4 and SQLAlchemy 1.4.54; the standalone ETL uses Python 3.13.
 
 ## License
 

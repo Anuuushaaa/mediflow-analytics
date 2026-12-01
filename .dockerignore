@@ -1,27 +1,44 @@
-
 # Python virtual environments
 .venv/
 venv/
-__pycache__/
+env/
+**/__pycache__/
 *.pyc
+*.pyo
 
 # Git and local development
 .git/
+.github/
 .pytest_cache/
 .vscode/
+.idea/
+.coverage
+htmlcov/
 
 # Secrets
 .env
 .env.*
 !.env.example
+config/secrets.yaml
+*.key
 
 # Local logs
 logs/
 *.log
 
-# Local generated data
+# Generated data
+data/raw/
 data/processed/
 data/quarantine/
+data/test_processed/
+
+# Backups and temporary files
+backups/
+*.bak
+*.backup
+README.before-upgrade.md
+.airflow-test/
+compose.airflow-test.yaml
 
 # Large or unrelated project assets
 powerbi/
@@ -30,5 +47,6 @@ docs/
 *.zip
 *.pbix
 
-# Local tests and caches
+# Development-only files
 tests/
+requirements-dev.txt

@@ -1,41 +1,57 @@
-# --- Python ---
+# Python
 __pycache__/
 *.pyc
 *.pyo
 *.egg-info/
 .pytest_cache/
 .mypy_cache/
+.coverage
+htmlcov/
 
-# --- Virtual environments ---
+# Virtual environments
 venv/
 env/
 .venv/
 
-# --- Environment / secrets ---
+# Environment and secrets
 .env
+.env.*
+!.env.example
 config/secrets.yaml
 *.key
 
-# --- Data (raw/processed data should not live in Git; too large, often sensitive) ---
+# Generated data
 data/raw/*
 data/processed/*
 !data/raw/.gitkeep
 !data/processed/.gitkeep
+data/test_processed/
+data/quarantine/
 
-# --- Logs ---
+# Logs and SQL outputs
 logs/*.log
-
-# --- Jupyter ---
-.ipynb_checkpoints/
-
-# --- OS files ---
-.DS_Store
-Thumbs.db
-
-# --- IDE ---
-.vscode/
-.idea/
-# Ad-hoc logs and query output dumps
+logs/test/
 load_error.log
 load_output.log
 sql/outputs/
+
+# Backups and temporary files
+backups/
+*.bak
+*.backup
+*.zip
+README.before-upgrade.md
+powerbi/*-backup.pbix
+.airflow-test/
+compose.airflow-test.yaml
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Operating system
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/

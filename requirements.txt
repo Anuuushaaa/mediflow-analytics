@@ -9,13 +9,3 @@ psycopg2-binary==2.9.10
 # --- Configuration ---
 PyYAML==6.0.1
 python-dotenv==1.0.1
-
-# --- Logging (structured logging beyond stdlib defaults) ---
-loguru==0.7.2
-
-
-# --- Testing ---
-pytest==8.2.0
-
-# --- Notebook environment ---
-jupyter==1.0.0

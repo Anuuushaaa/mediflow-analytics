@@ -1,0 +1,8 @@
+# --- Runtime dependencies ---
+-r requirements.txt
+
+# --- Testing ---
+pytest==8.2.0
+
+# --- Notebook environment ---
+jupyter==1.0.0
