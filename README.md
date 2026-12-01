@@ -298,12 +298,29 @@ Insurance approval rates, revenue by payment method and status, and DAX relation
 
 The interactive report is available at [`powerbi/mediflow-analytics.pbix`](powerbi/mediflow-analytics.pbix) and can be opened with [Power BI Desktop](https://www.microsoft.com/en-us/power-platform/products/power-bi/downloads).
 
+## Automatic scheduler verification
+
+The Airflow scheduler was validated in an isolated Docker environment using a temporary one-minute schedule and incremental loading.
+
+- Six consecutive automatically scheduled DAG runs completed successfully.
+- All eight PostgreSQL tables passed dynamic record verification.
+- Repeated processing of unchanged input produced zero unnecessary inserts or updates in the observed final run.
+- The latest ETL execution completed in 6.31 seconds.
+- Airflow confirmed `run_type=scheduled` and `external_trigger=False`.
+
+The original daily schedule of 02:00 Asia/Kolkata was preserved. The shortened test verifies automatic scheduling behavior, rather than an actual overnight execution.
+
 ## Scope and limitations
 
 - This is a **portfolio project using synthetic data**, not a production hospital system.
-- Incremental mode uses batch upserts, not streaming or CDC.
-- The DAG verifies primary keys and counts, not every column value. Processed and quarantine files are not transactional with the database; avoid concurrent runs sharing these paths.
-- Both Airflow modes passed manual DAG tests. Automatic scheduler execution, the updated remote CI workflow and a clean-clone deployment on another machine have not yet been independently verified. Airflow uses its bundled Python 3.11, pandas 2.1.4 and SQLAlchemy 1.4.54; the standalone ETL uses Python 3.13.
+- Incremental mode uses batch upserts, not streaming or change data capture (CDC).
+- The DAG verifies primary keys and record counts, not every column value.
+- Processed and quarantine files are not transactional with the database. Concurrent pipeline executions sharing these paths should be avoided.
+- Both full-refresh and incremental Airflow modes passed manual DAG execution tests.
+- Automatic scheduling was verified through six consecutive successful scheduled runs in an isolated Docker environment using a temporary one-minute schedule.
+- All 39 automated tests passed locally with database integration enabled. The updated remote GitHub Actions CI workflow also passed.
+- Airflow uses its bundled Python 3.11, pandas 2.1.4 and SQLAlchemy 1.4.54, while the standalone ETL container uses Python 3.13.
+- Actual overnight execution at 02:00 IST and clean-clone deployment on another machine have not been independently verified.
 
 ## License
 
